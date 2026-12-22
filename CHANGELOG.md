@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Requires `tsitsishvili/audit-core` ^1.2, whose installer can fetch this driver.
+## [1.1.0] - 2026-12-22
+
+### Changed
+
+- Requires `tsitsishvili/audit-core` ^1.2, whose installer can fetch this driver.
+
+## [1.0.0] - 2026-12-22
+
+Requires `tsitsishvili/audit-core` ^1.1.
 
 ### Added
 
