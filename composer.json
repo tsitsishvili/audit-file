@@ -1,0 +1,63 @@
+{
+    "name": "tsitsishvili/audit-file",
+    "description": "The file storage driver for Elastic Audit: HTTP and activity audit logs in daily JSON Lines files.",
+    "type": "library",
+    "keywords": [
+        "laravel",
+        "audit",
+        "audit-log",
+        "activity-log",
+        "http-logging",
+        "log-files",
+        "jsonl"
+    ],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "tsitsishvili",
+            "email": "torniketsitsishvili@gmail.com",
+            "role": "Maintainer"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "tsitsishvili/audit-core": "^1.1"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.10",
+        "laravel/mcp": "^1.3",
+        "laravel/pint": "^1.29",
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^10.0 || ^11.0 || ^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Tsitsishvili\\ElasticAudit\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tsitsishvili\\ElasticAudit\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Tsitsishvili\\ElasticAudit\\File\\FileServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "analyse": "phpstan analyse --memory-limit=1G --no-progress --debug",
+        "format": "pint",
+        "format:test": "pint --test",
+        "test": "phpunit"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
+}

@@ -1,0 +1,45 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Keep development-only files out of Composer dist archives.
+# Directory entries and descendants are listed because Composer filters them independently.
+/.DS_Store             export-ignore
+/.env*                 export-ignore
+/.github               export-ignore
+/.github/**            export-ignore
+/.gitattributes        export-ignore
+/.gitignore            export-ignore
+/.claude               export-ignore
+/.claude/**            export-ignore
+/.idea                 export-ignore
+/.idea/**              export-ignore
+/.phpunit.cache        export-ignore
+/.phpunit.cache/**     export-ignore
+/.cache                export-ignore
+/.cache/**             export-ignore
+/.vscode               export-ignore
+/.vscode/**            export-ignore
+/build                 export-ignore
+/build/**              export-ignore
+/composer.lock         export-ignore
+/composer.local.json   export-ignore
+/composer.local.lock   export-ignore
+/coverage              export-ignore
+/coverage/**           export-ignore
+/phpstan.neon.dist     export-ignore
+/pint.json             export-ignore
+/node_modules          export-ignore
+/node_modules/**       export-ignore
+/storage               export-ignore
+/storage/**            export-ignore
+/tests                 export-ignore
+/tests/**              export-ignore
+/tmp                   export-ignore
+/tmp/**                export-ignore
+/temp                  export-ignore
+/temp/**               export-ignore
+/vendor                export-ignore
+/vendor/**             export-ignore
+/phpunit.xml           export-ignore
+Thumbs.db              export-ignore
+*.log                  export-ignore
