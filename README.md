@@ -1,15 +1,31 @@
 # Elastic Audit for log files
 
-`tsitsishvili/audit-file` is the file storage driver for [Elastic Audit](https://github.com/tsitsishvili/audit-core).
-It stores HTTP and activity audit logs in daily JSON Lines files, with no database tables and no Elasticsearch. It
-requires [`tsitsishvili/audit-core`](https://github.com/tsitsishvili/audit-core), which Composer installs with it.
+[![Tests](https://github.com/tsitsishvili/audit-file/actions/workflows/tests.yml/badge.svg)](https://github.com/tsitsishvili/audit-file/actions/workflows/tests.yml)
+[![Latest version](https://img.shields.io/packagist/v/tsitsishvili/audit-file)](https://packagist.org/packages/tsitsishvili/audit-file)
+[![License](https://img.shields.io/packagist/l/tsitsishvili/audit-file)](LICENSE)
+
+`tsitsishvili/audit-file` is the file storage driver for
+[Elastic Audit](https://github.com/tsitsishvili/audit-core#readme). It stores HTTP and activity audit logs in daily JSON
+Lines files, with no database tables and no Elasticsearch. It requires
+[`tsitsishvili/audit-core`](https://github.com/tsitsishvili/audit-core#readme) `^1.2`, which Composer installs with it.
 
 Use it for a small application on one server, or when another tool collects the files. The dashboard and the MCP tools
 work, but every read scans the files of the days it covers, so it slows down as they grow. For more than a few thousand
 records a day, or more than one server, use the
-[database](https://github.com/tsitsishvili/audit-database) or
-[Elasticsearch](https://github.com/tsitsishvili/elastic-audit) driver. Metrics, profiles and the trace page need the
-Elasticsearch driver.
+[database](https://github.com/tsitsishvili/audit-database#readme) or
+[Elasticsearch](https://github.com/tsitsishvili/elastic-audit#readme) driver. Performance monitoring (metrics, profiles
+and the spans on the trace page) needs the Elasticsearch driver.
+
+## Packages
+
+Elastic Audit is one core and three storage drivers, each in its own repository:
+
+| Package | Role |
+|---|---|
+| [`tsitsishvili/audit-core`](https://github.com/tsitsishvili/audit-core#readme) | The core: capture, redaction, queued writes, dashboards, the MCP server, the installer and the health command |
+| [`tsitsishvili/elastic-audit`](https://github.com/tsitsishvili/elastic-audit#readme) | The Elasticsearch driver, and the metrics and profile store behind performance monitoring |
+| [`tsitsishvili/audit-database`](https://github.com/tsitsishvili/audit-database#readme) | The database driver: MySQL, MariaDB, PostgreSQL or SQLite |
+| [`tsitsishvili/audit-file`](https://github.com/tsitsishvili/audit-file#readme) | The file driver: daily JSON Lines files on one server. This repository |
 
 ## Install
 
@@ -20,7 +36,9 @@ php artisan elastic-audit:install
 
 The installer asks which subsystems to set up and, when more than one driver is installed, where each is stored. For
 **Log files** it writes the driver to `.env`, publishes `config/audit_file.php` and creates the log directories.
-`--http-driver=file` and `--activity-driver=file` answer without asking. To do it by hand instead:
+`--http-driver=file` and `--activity-driver=file` answer without asking; audit-core's README lists the
+[installer's options](https://github.com/tsitsishvili/audit-core/blob/main/README.md#installer). Starting from the core
+alone, the installer can also fetch this package. To do it by hand instead:
 
 1. Select the driver in `.env`. Activity logs are on by default, so set `ACTIVITY_LOGS_DRIVER=file` or
    `ACTIVITY_LOGS_ENABLED=false` even if you only want HTTP logs.
@@ -39,6 +57,9 @@ The installer asks which subsystems to set up and, when more than one driver is 
 
 3. Check the directories with `php artisan elastic-audit:health`. Run it as the user the queue workers run as, because
    they write the files.
+
+Then use the logging API as with any driver: `HttpLog::make(...)` for outgoing requests and `ActivityLog::record(...)`
+or the `ActivityLoggable` trait for activity. See [Documentation](#documentation).
 
 ## The files
 
@@ -88,9 +109,50 @@ directory that is more open than the config allows.
 
 Publish the config with `php artisan vendor:publish --tag=audit-file-config`.
 
-## More
+## Documentation
 
-The guides for HTTP and activity logs live in [audit-core](https://github.com/tsitsishvili/audit-core#readme).
+The guides live in [audit-core](https://github.com/tsitsishvili/audit-core#readme), because every driver shares them:
+
+- [File Storage](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#file-storage): this driver's place
+  in the Audit Logs guide, next to
+  [Database Storage](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#database-storage) and
+  [Elasticsearch](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#create-elasticsearch-index).
+- [Audit Logs Guide](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md): logging outgoing requests and
+  incoming callbacks, the
+  [configuration reference](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#configuration-reference),
+  redaction, queues, the dashboard and
+  [troubleshooting](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#troubleshooting).
+- [Activity Logs Guide](https://github.com/tsitsishvili/audit-core/blob/main/ACTIVITY_LOGS.md): manual logging, the
+  `ActivityLoggable` trait and the activity dashboard.
+- [MCP Server Guide](https://github.com/tsitsishvili/audit-core/blob/main/MCP.md): the optional read-only MCP server.
+  Its tools read from this driver too.
+- [Metrics Guide](https://github.com/tsitsishvili/audit-core/blob/main/METRICS.md): performance monitoring, which needs
+  the [Elasticsearch driver](https://github.com/tsitsishvili/elastic-audit#performance-monitoring-storage) as its store.
+- [Agent Guide](https://github.com/tsitsishvili/audit-core/blob/main/AGENTS.md): the rules for AI coding agents
+  integrating Elastic Audit.
+
+Other storage: [audit-database](https://github.com/tsitsishvili/audit-database#readme) for MySQL, MariaDB, PostgreSQL
+or SQLite, and [elastic-audit](https://github.com/tsitsishvili/elastic-audit#readme) for Elasticsearch. Records are
+never moved between stores: switching a subsystem to another driver starts it on an empty store.
+
+Project documents:
+
+- [Changelog](CHANGELOG.md)
+- audit-core's [Contributing guide](https://github.com/tsitsishvili/audit-core/blob/main/CONTRIBUTING.md) and
+  [Coding Standards](https://github.com/tsitsishvili/audit-core/blob/main/CODING_STANDARDS.md), which cover the drivers
+  too
+
+## Development
+
+```bash
+composer update
+composer test           # phpunit, on temporary directories
+composer analyse        # phpstan
+composer format:test    # pint
+```
+
+To work against a local checkout of audit-core, see its
+[Contributing guide](https://github.com/tsitsishvili/audit-core/blob/main/CONTRIBUTING.md#local-setup).
 
 ## License
 
