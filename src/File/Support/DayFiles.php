@@ -390,7 +390,8 @@ final class DayFiles
             if (is_array($item)) {
                 $value[$key] = $levels > 1 ? self::reduced($item, $levels - 1) : self::TOO_DEEP;
             } elseif (is_float($item) && ! is_finite($item)) {
-                $value[$key] = (string) $item;
+                // Named here, not by a cast: PHP 8.5 warns when NAN is cast to a string, and Laravel makes that an exception.
+                $value[$key] = is_nan($item) ? 'NAN' : ($item > 0 ? 'INF' : '-INF');
             }
         }
 
