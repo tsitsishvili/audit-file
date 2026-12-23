@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-24
+
+No change to the package's PHP code or config.
+
+### Added
+
+- PHP 8.6 is supported and tested in CI. It needs Laravel 13: on PHP 8.6, Laravel 12 (through 12.78.0) fails as soon
+  as a session starts, so CI leaves out the lowest-dependencies run there. The `^8.2` constraint already allowed
+  PHP 8.6, and no code needed to change.
+
+### Changed
+
+- The README lists the Elastic Audit packages, links to the guides in audit-core that cover this driver, and says how
+  to run the tests.
+
 ## [1.1.0] - 2026-12-22
 
 ### Changed
