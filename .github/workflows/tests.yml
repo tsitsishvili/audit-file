@@ -51,8 +51,13 @@ jobs:
         # composer update resolves Laravel/Elasticsearch within the constraints
         # in composer.json for each PHP version. "lowest" pins the declared
         # floor so the minimum supported versions stay verified.
-        php: ['8.2', '8.3', '8.4', '8.5']
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
         dependencies: [highest, lowest]
+        # PHP 8.6 needs Laravel 13. "lowest" resolves Laravel 12, which fails on
+        # PHP 8.6 as soon as a session starts (its handlers lack create_sid()).
+        exclude:
+          - php: '8.6'
+            dependencies: lowest
 
     steps:
       - name: Checkout
