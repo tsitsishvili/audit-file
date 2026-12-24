@@ -21,7 +21,7 @@
     ],
     "require": {
         "php": "^8.2",
-        "tsitsishvili/audit-core": "^1.2"
+        "tsitsishvili/audit-core": "^1.4"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",

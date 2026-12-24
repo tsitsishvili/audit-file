@@ -24,6 +24,8 @@ final class FileActivityLogStore implements ActivityLogStore
 
     private const OVERVIEW_ACTOR_TYPES = 10;
 
+    private const OVERVIEW_SOURCES = 20;
+
     private const SORT_FIELDS = ['@timestamp', 'service.name', 'actor.type', 'action', 'entity.type', 'success'];
 
     private const TERM_FILTERS = [
@@ -37,6 +39,9 @@ final class FileActivityLogStore implements ActivityLogStore
         'service'        => 'service.name',
         'execution_type' => 'execution.type',
         'execution_name' => 'execution.name',
+        'source'         => 'source.name',
+        'source_app'     => 'source.app',
+        'source_runtime' => 'source.runtime',
     ];
 
     private readonly RecordLog $log;
@@ -82,13 +87,14 @@ final class FileActivityLogStore implements ActivityLogStore
         // A window that can't be charted is refused here, before any file is read.
         $window       = OverviewBuckets::fromFilters($filters);
         $successCount = $failureCount = 0;
-        $actions      = $actorTypes = $totals = [];
+        $actions      = $actorTypes = $sources = $totals = [];
 
         foreach ($this->matching($filters) as $entry) {
             $start     = $window->bucketOf(OverviewBuckets::slotOf((int) strtotime($entry->time)));
             $succeeded = ($entry->record['success'] ?? null) === true;
             $action    = $entry->record['action'] ?? null;
             $actorType = $entry->record['actor']['type'] ?? null;
+            $source    = $entry->record['source']['name'] ?? null;
 
             $totals[$start] ??= [0, 0];
             $totals[$start][$succeeded ? 0 : 1]++;
@@ -100,6 +106,10 @@ final class FileActivityLogStore implements ActivityLogStore
 
             if ($actorType !== null) {
                 $actorTypes[$actorType] = ($actorTypes[$actorType] ?? 0) + 1;
+            }
+
+            if ($source !== null) {
+                $sources[$source] = ($sources[$source] ?? 0) + 1;
             }
         }
 
@@ -121,18 +131,22 @@ final class FileActivityLogStore implements ActivityLogStore
             distinctActions: count($actions),
             actorTypes: RecordLog::ranked($actorTypes, self::OVERVIEW_ACTOR_TYPES),
             buckets: $buckets,
+            sources: RecordLog::ranked($sources, self::OVERVIEW_SOURCES),
         );
     }
 
     public function filterOptions(): array
     {
-        /** @var array{actions: list<string>, actor_types: list<string>, entity_types: list<string>, services: list<string>, executions: list<string>} */
+        /** @var array{actions: list<string>, actor_types: list<string>, entity_types: list<string>, services: list<string>, executions: list<string>, source_names: list<string>, source_apps: list<string>, source_runtimes: list<string>} */
         return $this->log->distinct([
-            'actions'      => ['action', 100],
-            'actor_types'  => ['actor.type', 10],
-            'entity_types' => ['entity.type', 50],
-            'services'     => ['service.name', 100],
-            'executions'   => ['execution.type', 10],
+            'actions'         => ['action', 100],
+            'actor_types'     => ['actor.type', 10],
+            'entity_types'    => ['entity.type', 50],
+            'services'        => ['service.name', 100],
+            'executions'      => ['execution.type', 10],
+            'source_names'    => ['source.name', 200],
+            'source_apps'     => ['source.app', 50],
+            'source_runtimes' => ['source.runtime', 10],
         ]);
     }
 
