@@ -7,7 +7,7 @@
 `tsitsishvili/audit-file` is the file storage driver for
 [Elastic Audit](https://github.com/tsitsishvili/audit-core#readme). It stores HTTP and activity audit logs in daily JSON
 Lines files, with no database tables and no Elasticsearch. It requires
-[`tsitsishvili/audit-core`](https://github.com/tsitsishvili/audit-core#readme) `^1.2`, which Composer installs with it.
+[`tsitsishvili/audit-core`](https://github.com/tsitsishvili/audit-core#readme) `^1.4`, which Composer installs with it.
 
 Use it for a small application on one server, or when another tool collects the files. The dashboard and the MCP tools
 work, but every read scans the files of the days it covers, so it slows down as they grow. For more than a few thousand

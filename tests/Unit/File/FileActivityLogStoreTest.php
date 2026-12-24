@@ -65,6 +65,35 @@ class FileActivityLogStoreTest extends ActivityLogStoreContractTest
         $this->assertSame([0750, 0640], $this->modes($this->directory.'/shared'));
     }
 
+    public function test_a_record_stored_without_a_source_is_read_but_never_matched_or_counted_by_one(): void
+    {
+        $this->store()->write(LogDataFactory::activity());
+
+        // A line as it was written before records had a source.
+        $file   = $this->directory.'/activity/2026-12-16.jsonl';
+        $record = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('source', $record);
+        unset($record['source']);
+        file_put_contents($file, json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n");
+
+        $this->assertSame(1, $this->store()->search([])['total']);
+
+        foreach (['source' => 'orders:http', 'source_app' => 'orders', 'source_runtime' => 'http'] as $filter => $value) {
+            $this->assertSame(0, $this->store()->search([$filter => $value])['total'], $filter);
+        }
+
+        $options = $this->store()->filterOptions();
+
+        $this->assertSame([], $options['source_names']);
+        $this->assertSame([], $options['source_apps']);
+        $this->assertSame([], $options['source_runtimes']);
+
+        $overview = $this->store()->overview([]);
+
+        $this->assertSame(1, $overview->total);
+        $this->assertSame([], $overview->sources);
+    }
+
     protected function store(): ActivityLogStore
     {
         return $this->app->make(ActivityLogStore::class);
