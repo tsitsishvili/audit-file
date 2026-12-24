@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-There is no upgrade step for this driver: it stores each record whole. Move queue workers to the new code with or before
-the web processes, because a log job queued by the new code cannot be read by a worker on the old code.
+There is no storage step for this driver: it stores each record whole. Move queue workers to the new code with or before
+the web processes, because no Elastic Audit job queued by the new code (HTTP log, activity, metrics or profile) can be
+read by a worker on the old code. This covers the workers of every queue these settings name: `HTTP_LOGS_QUEUE`
+(`http_logs.queue`), `ACTIVITY_LOGS_QUEUE` (`activity_logs.queue`), `ELASTIC_AUDIT_METRICS_QUEUE`
+(`elastic_audit_metrics.queue`) and `ELASTIC_AUDIT_PROFILES_QUEUE` (`elastic_audit_metrics.profiles.queue`). Then set
+`ELASTIC_AUDIT_SOURCE_APP` and publish the dashboard views again if you published them: audit-core's
+[changelog](https://github.com/tsitsishvili/audit-core/blob/main/CHANGELOG.md) has the whole upgrade order.
 
 ### Added
 
