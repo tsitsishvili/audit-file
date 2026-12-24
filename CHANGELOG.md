@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 There is no storage step for this driver: it stores each record whole. Move queue workers to the new code with or before
 the web processes, because no Elastic Audit job queued by the new code (HTTP log, activity, metrics or profile) can be
 read by a worker on the old code. This covers the workers of every queue these settings name: `HTTP_LOGS_QUEUE`
