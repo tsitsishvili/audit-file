@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+There is no upgrade step for this driver: it stores each record whole. Move queue workers to the new code with or before
+the web processes, because a log job queued by the new code cannot be read by a worker on the old code.
+
+### Added
+
+- HTTP and activity logs can be filtered by source (`source`, `source_app` and `source_runtime`), the filter values list
+  the source names, apps and runtimes, and both overviews count the records of each source. Records written before the
+  upgrade have no source: they are listed as before, but no source filter or count includes them.
+
+### Changed
+
+- Requires `tsitsishvili/audit-core` ^1.4.
+
 ## [1.1.1] - 2026-12-24
 
 No change to the package's PHP code or config.

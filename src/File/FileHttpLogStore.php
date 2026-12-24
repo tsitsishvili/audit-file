@@ -25,6 +25,8 @@ final class FileHttpLogStore implements HttpLogStore
 
     private const OVERVIEW_STATUS_CLASSES = 10;
 
+    private const OVERVIEW_SOURCES = 20;
+
     private const SORT_FIELDS = [
         '@timestamp', 'service.name', 'provider', 'event_type', 'direction', 'http.method', 'http.path',
         'http.status_code', 'http.latency_ms', 'entity.type', 'success',
@@ -42,6 +44,9 @@ final class FileHttpLogStore implements HttpLogStore
         'service'        => 'service.name',
         'execution_type' => 'execution.type',
         'execution_name' => 'execution.name',
+        'source'         => 'source.name',
+        'source_app'     => 'source.app',
+        'source_runtime' => 'source.runtime',
     ];
 
     private readonly RecordLog $log;
@@ -88,7 +93,7 @@ final class FileHttpLogStore implements HttpLogStore
         $window    = OverviewBuckets::fromFilters($filters);
         $latencies = new Latencies;
         $total     = $successCount = $timeoutCount = 0;
-        $classes   = $directions = $providers = $providerLatencies = $counts = $bucketClasses = $bucketLatencies = [];
+        $classes   = $directions = $providers = $providerLatencies = $counts = $bucketClasses = $bucketLatencies = $sources = [];
 
         foreach ($this->matching($filters) as $entry) {
             $record    = $entry->record;
@@ -97,6 +102,7 @@ final class FileHttpLogStore implements HttpLogStore
             $direction = $record['direction'] ?? null;
             $provider  = $record['provider'] ?? null;
             $latency   = $record['http']['latency_ms'] ?? null;
+            $source    = $record['source']['name'] ?? null;
 
             $total++;
             $counts[$start] = ($counts[$start] ?? 0) + 1;
@@ -115,6 +121,10 @@ final class FileHttpLogStore implements HttpLogStore
 
             if ($provider !== null) {
                 $providers[$provider] = ($providers[$provider] ?? 0) + 1;
+            }
+
+            if ($source !== null) {
+                $sources[$source] = ($sources[$source] ?? 0) + 1;
             }
 
             if (is_int($latency)) {
@@ -157,17 +167,21 @@ final class FileHttpLogStore implements HttpLogStore
             latencyP95Ms: $latencies->p95(),
             providers: $topProviders,
             buckets: $buckets,
+            sources: RecordLog::ranked($sources, self::OVERVIEW_SOURCES),
         );
     }
 
     public function filterOptions(): array
     {
-        /** @var array{providers: list<string>, event_types: list<string>, services: list<string>, executions: list<string>} */
+        /** @var array{providers: list<string>, event_types: list<string>, services: list<string>, executions: list<string>, source_names: list<string>, source_apps: list<string>, source_runtimes: list<string>} */
         return $this->log->distinct([
-            'providers'   => ['provider', 50],
-            'event_types' => ['event_type', 100],
-            'services'    => ['service.name', 100],
-            'executions'  => ['execution.type', 10],
+            'providers'       => ['provider', 50],
+            'event_types'     => ['event_type', 100],
+            'services'        => ['service.name', 100],
+            'executions'      => ['execution.type', 10],
+            'source_names'    => ['source.name', 200],
+            'source_apps'     => ['source.app', 50],
+            'source_runtimes' => ['source.runtime', 10],
         ]);
     }
 
