@@ -3,6 +3,9 @@
 [![Tests](https://github.com/tsitsishvili/audit-file/actions/workflows/tests.yml/badge.svg)](https://github.com/tsitsishvili/audit-file/actions/workflows/tests.yml)
 [![Latest version](https://img.shields.io/packagist/v/tsitsishvili/audit-file)](https://packagist.org/packages/tsitsishvili/audit-file)
 [![License](https://img.shields.io/packagist/l/tsitsishvili/audit-file)](LICENSE)
+[![PHP](https://img.shields.io/packagist/dependency-v/tsitsishvili/audit-file/php?logo=php&logoColor=white&color=777BB4)](https://packagist.org/packages/tsitsishvili/audit-file)
+[![Laravel](https://img.shields.io/packagist/dependency-v/tsitsishvili/audit-core/laravel/framework?label=laravel&logo=laravel&logoColor=white&color=FF2D20)](https://packagist.org/packages/tsitsishvili/audit-core)
+[![Log files](https://img.shields.io/badge/log%20files-JSON%20Lines-64748B)](#the-files)
 
 `tsitsishvili/audit-file` is the file storage driver for
 [Elastic Audit](https://github.com/tsitsishvili/audit-core#readme). It stores HTTP and activity audit logs in daily JSON
