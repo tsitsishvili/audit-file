@@ -99,8 +99,30 @@ class FunctionAggregateTest extends TestCase
      */
     private function measure(int $functions, int $days, string $interval, ?int $windowDays = null, bool $withTrends = true): array
     {
-        $first     = (int) strtotime('2026-01-01T00:00:00Z');
-        $aggregate = new FunctionAggregate(static function () use ($functions, $days, $first): Generator {
+        $first   = (int) strtotime('2026-01-01T00:00:00Z');
+        $filters = [
+            'from'     => gmdate(DATE_ATOM, $first),
+            'to'       => gmdate(DATE_ATOM, $first + ($windowDays ?? $days) * 86400 - 1),
+            'timezone' => 'UTC',
+            'interval' => $interval,
+        ];
+
+        // One function with a trend loads every class first, so what loading them takes is never measured.
+        $this->busy(1, 1, $first)->aggregate($filters, 50, MetricsStore::SORT_SELF, null, withTrends: true);
+
+        $aggregate = $this->busy($functions, $days, $first);
+
+        gc_collect_cycles();
+        memory_reset_peak_usage();
+        $before  = memory_get_usage();
+        $figures = $aggregate->aggregate($filters, 50, MetricsStore::SORT_SELF, null, $withTrends);
+
+        return [$figures, memory_get_peak_usage() - $before];
+    }
+
+    private function busy(int $functions, int $days, int $first): FunctionAggregate
+    {
+        return new FunctionAggregate(static function () use ($functions, $days, $first): Generator {
             for ($slot = $first; $slot < $first + $days * 86400; $slot += 900) {
                 $time = gmdate('Y-m-d\TH:i:s.000\Z', $slot);
 
@@ -111,19 +133,6 @@ class FunctionAggregateTest extends TestCase
                 }
             }
         });
-        $filters = [
-            'from'     => gmdate(DATE_ATOM, $first),
-            'to'       => gmdate(DATE_ATOM, $first + ($windowDays ?? $days) * 86400 - 1),
-            'timezone' => 'UTC',
-            'interval' => $interval,
-        ];
-
-        gc_collect_cycles();
-        memory_reset_peak_usage();
-        $before  = memory_get_usage();
-        $figures = $aggregate->aggregate($filters, 50, MetricsStore::SORT_SELF, null, $withTrends);
-
-        return [$figures, memory_get_peak_usage() - $before];
     }
 
     private function aggregate(): FunctionAggregate

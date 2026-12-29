@@ -508,6 +508,9 @@ class FileMetricsStoreTest extends MetricsStoreContractTest
         // Every trend of this window would hold 9,862 days: 493,100 points in all, well over 100 MB.
         $this->store()->writeMany(array_map(fn (int $i): MetricData => $this->measured("function-{$i}", 10.0), range(1, 50)));
 
+        // A short window loads every class first, so what loading them takes is never measured.
+        $this->store()->functionStatistics(['from' => '2026-12-16', 'to' => '2026-12-17', 'timezone' => 'UTC', 'interval' => '1d']);
+
         gc_collect_cycles();
         memory_reset_peak_usage();
         $before = memory_get_usage();
