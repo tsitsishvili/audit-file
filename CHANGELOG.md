@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+There is nothing to migrate, but performance data can move to the files on updating: see
+[Upgrading to 1.3](README.md#upgrading-to-13).
+
+### Added
+
+- Performance data can be stored in log files: transactions and spans in `metrics/`, PHP profiles in `profiles/`, under
+  `audit_file.path`, one JSON Lines file per UTC day, with the modes and pruning of the log directories. It suits small
+  applications and development. Schedule `elastic-audit:metrics:prune` and `elastic-audit:profiles:prune`.
+- `php artisan elastic-audit:install` creates both directories when performance data goes to the files, and
+  `php artisan elastic-audit:health` checks them.
+
+### Changed
+
+- 1.3 requires `tsitsishvili/audit-core` ^1.5.
+- With the Elasticsearch driver installed for performance data and `ACTIVITY_LOGS_DRIVER=file`, performance data moves
+  to the files on updating, unless `ELASTIC_AUDIT_METRICS_DRIVER` is set or the published
+  `config/elastic_audit_metrics.php` has `elasticsearch` as the default of its `driver` key (a copy without that key,
+  or without a default, does not count). To keep it in Elasticsearch, set
+  `ELASTIC_AUDIT_METRICS_DRIVER=elasticsearch` before updating. An application with only its HTTP logs in files does
+  not move.
+
 ## [1.2.0] - 2026-12-24
 
 There is no storage step for this driver: it stores each record whole. Move queue workers to the new code with or before

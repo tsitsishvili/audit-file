@@ -18,6 +18,7 @@ class FileServiceProvider extends ServiceProvider
         AuditStores::HTTP     => 'http',
         AuditStores::ACTIVITY => 'activity',
         AuditStores::METRICS  => 'metrics',
+        AuditStores::PROFILES => 'profiles',
     ];
 
     /** The modes of what the driver creates, unless `audit_file.permissions` gives others. */
@@ -26,7 +27,7 @@ class FileServiceProvider extends ServiceProvider
     /**
      * A subsystem's files.
      *
-     * @param  AuditStores::HTTP|AuditStores::ACTIVITY|AuditStores::METRICS  $subsystem
+     * @param  AuditStores::HTTP|AuditStores::ACTIVITY|AuditStores::METRICS|AuditStores::PROFILES  $subsystem
      */
     public static function files(string $subsystem): DayFiles
     {
@@ -48,7 +49,7 @@ class FileServiceProvider extends ServiceProvider
     /**
      * Where a subsystem's files go.
      *
-     * @param  AuditStores::HTTP|AuditStores::ACTIVITY|AuditStores::METRICS  $subsystem
+     * @param  AuditStores::HTTP|AuditStores::ACTIVITY|AuditStores::METRICS|AuditStores::PROFILES  $subsystem
      */
     public static function directory(string $subsystem): string
     {
@@ -64,6 +65,7 @@ class FileServiceProvider extends ServiceProvider
             $stores->extend(AuditStores::HTTP, 'file', static fn (): FileHttpLogStore => new FileHttpLogStore(self::files(AuditStores::HTTP)));
             $stores->extend(AuditStores::ACTIVITY, 'file', static fn (): FileActivityLogStore => new FileActivityLogStore(self::files(AuditStores::ACTIVITY)));
             $stores->extend(AuditStores::METRICS, 'file', static fn (): FileMetricsStore => new FileMetricsStore(self::files(AuditStores::METRICS)));
+            $stores->extend(AuditStores::PROFILES, 'file', static fn (): FileProfileStore => new FileProfileStore(self::files(AuditStores::PROFILES)));
         });
 
         $this->app->tag([FileHealthCheck::class], 'elastic-audit.health-checks');
