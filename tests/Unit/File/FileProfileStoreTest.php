@@ -23,13 +23,13 @@ class FileProfileStoreTest extends ProfileStoreContractTest
         $this->assertInstanceOf(FileProfileStore::class, $this->app->make(ProfileStore::class));
     }
 
-    public function test_a_large_payload_reads_back(): void
+    public function test_a_profile_of_2_mb_reads_back_whole(): void
     {
         $data = LogDataFactory::profile(['payload' => ['profiles' => [['samples' => str_repeat('a', 2 * 1024 * 1024)]]]]);
 
         $this->store()->write($data);
 
-        $this->assertSame($data->payload, $this->store()->find($data->profileId)['payload'] ?? null);
+        $this->assertEquals(ProfileRecord::fromData($data) + ['_id' => $data->profileId], $this->store()->find($data->profileId));
     }
 
     public function test_the_line_is_keyed_by_the_profile_id_and_the_record_read_back_is_not(): void
