@@ -44,7 +44,7 @@ final class FileMetricsStore implements MetricsStore
     public function __construct(DayFiles $files)
     {
         $this->log       = new RecordLog($files, self::SORT_FIELDS, self::TERM_FILTERS);
-        $this->functions = new FunctionAggregate(fn (array $filters): Generator => $this->matching($filters, MetricData::KIND_SPAN));
+        $this->functions = new FunctionAggregate(fn (array $filters): Generator => $this->matching($filters, MetricData::KIND_SPAN, FunctionAggregate::lineText()));
     }
 
     public function writeMany(iterable $items): void
@@ -66,7 +66,7 @@ final class FileMetricsStore implements MetricsStore
         $failures  = $profiled = 0;
         $types     = $names = $bucketDurations = $bucketFailures = [];
 
-        foreach ($this->matching($filters, MetricData::KIND_TRANSACTION) as $entry) {
+        foreach ($this->matching($filters, MetricData::KIND_TRANSACTION, self::transactionText()) as $entry) {
             $record   = $entry->record;
             $start    = $window->bucketOf(OverviewBuckets::slotOf((int) strtotime($entry->time)));
             $type     = (string) ($record['type'] ?? '');
@@ -170,7 +170,7 @@ final class FileMetricsStore implements MetricsStore
         string $sortField = '@timestamp',
         string $sortDir = 'desc',
     ): array {
-        return $this->log->page($this->matching($filters, MetricData::KIND_TRANSACTION), $page, $perPage, $sortField, $sortDir);
+        return $this->log->page($this->matching($filters, MetricData::KIND_TRANSACTION, self::transactionText()), $page, $perPage, $sortField, $sortDir);
     }
 
     public function filterOptions(): array
@@ -179,6 +179,7 @@ final class FileMetricsStore implements MetricsStore
         return $this->log->distinct(
             ['types' => ['type', 50], 'services' => ['service.name', 100]],
             static fn (array $record): bool => ($record['kind'] ?? null) === MetricData::KIND_TRANSACTION,
+            [self::transactionText()],
         );
     }
 
@@ -196,17 +197,27 @@ final class FileMetricsStore implements MetricsStore
     }
 
     /**
+     * The text of every transaction's line. The key is part of it, because every record has a `transaction` object.
+     */
+    private static function transactionText(): string
+    {
+        return '"kind":"'.DayFiles::needle(MetricData::KIND_TRANSACTION).'"';
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @param  MetricData::KIND_*  $kind
+     * @param  string  $text  what the lines of the wanted records contain. Another record's line can hold it too, one
+     *                        level down, so each record is still checked.
      * @return Generator<int, FileRecord>
      */
-    private function matching(array $filters, string $kind): Generator
+    private function matching(array $filters, string $kind, string $text): Generator
     {
         $name    = (string) ($filters['name'] ?? '');
         $minimum = is_numeric($filters['min_duration'] ?? null) ? (float) $filters['min_duration'] : null;
 
         return $this->log->matching($filters, static fn (array $record): bool => ($record['kind'] ?? null) === $kind
             && ($name === '' || mb_stripos((string) ($record['name'] ?? ''), $name) !== false)
-            && ($minimum === null || Durations::read($record['duration_ms'] ?? null) >= $minimum));
+            && ($minimum === null || Durations::read($record['duration_ms'] ?? null) >= $minimum), [$text]);
     }
 }

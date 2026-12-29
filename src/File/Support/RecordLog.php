@@ -46,9 +46,11 @@ final class RecordLog
      *
      * @param  array<string, mixed>  $filters
      * @param  ?Closure(array<string, mixed>): bool  $where  what a record must pass besides the shared filters
+     * @param  list<string>  $containing  texts every record $where keeps has in its line; lines without all of them are
+     *                                    skipped before the cost of decoding them
      * @return Generator<int, FileRecord>
      */
-    public function matching(array $filters, ?Closure $where = null): Generator
+    public function matching(array $filters, ?Closure $where = null, array $containing = []): Generator
     {
         [$from, $to] = array_map(
             static fn (?CarbonImmutable $bound): ?string => $bound === null ? null : DayFiles::time($bound),
@@ -71,7 +73,7 @@ final class RecordLog
         $entries = $this->files->scan(
             $from === null ? null : substr($from, 0, 10),
             $to === null ? null : substr($to, 0, 10),
-            $needles,
+            [...$needles, ...$containing],
         );
 
         foreach ($entries as $entry) {
@@ -186,13 +188,14 @@ final class RecordLog
      *
      * @param  array<string, array{0: string, 1: int}>  $options  the field and the most values to list, by option name
      * @param  ?Closure(array<string, mixed>): bool  $where  the records to take values from; every record when null
+     * @param  list<string>  $containing  as in matching()
      * @return array<string, list<string>>
      */
-    public function distinct(array $options, ?Closure $where = null): array
+    public function distinct(array $options, ?Closure $where = null, array $containing = []): array
     {
         $values = array_map(static fn (): array => [], $options);
 
-        foreach ($this->files->scan(latestDays: self::OPTION_DAYS) as $entry) {
+        foreach ($this->files->scan(containing: $containing, latestDays: self::OPTION_DAYS) as $entry) {
             if ($where !== null && ! $where($entry->record)) {
                 continue;
             }

@@ -67,6 +67,65 @@ class FileMetricsStoreTest extends MetricsStoreContractTest
         );
     }
 
+    public function test_a_line_that_only_mentions_another_kind_or_type_is_not_counted_as_one(): void
+    {
+        $function    = '"type":"app.function';
+        $transaction = '"kind":"transaction"';
+
+        // JSON escapes the quotes of a name, but a nested array holds the very text the lines are picked by.
+        $request = LogDataFactory::metric(['name' => "GET {$function}\"", 'http' => ['type' => MetricData::TYPE_APP_FUNCTION]]);
+        $query   = LogDataFactory::metric([
+            'kind' => MetricData::KIND_SPAN,
+            'type' => MetricData::TYPE_DB_QUERY,
+            'name' => "select {$transaction}",
+            'db'   => ['kind' => MetricData::KIND_TRANSACTION],
+        ]);
+        $call = $this->measured("call {$transaction}", 10.0, ['code' => ['kind' => MetricData::KIND_TRANSACTION]]);
+
+        $this->store()->writeMany([$request, $query, $call]);
+
+        [$requestLine, $queryLine, $callLine] = file($this->directory.'/metrics/2026-12-16.jsonl');
+
+        $this->assertStringContainsString($function, $requestLine);
+        $this->assertStringContainsString($transaction, $queryLine);
+        $this->assertStringContainsString($transaction, $callLine);
+
+        $this->assertSame([$request->eventId], array_column($this->store()->transactions([], 1, 10)['hits'], 'event_id'));
+        $this->assertSame(1, $this->store()->overview([])->total);
+        $this->assertSame([MetricData::TYPE_HTTP_SERVER], $this->store()->filterOptions()['types']);
+        $this->assertSame([$call->name], array_column($this->store()->functions([]), 'key'));
+        $this->assertSame([$call->name], array_column($this->store()->functionStatistics([], minimumCalls: 1), 'key'));
+    }
+
+    /**
+     * Decoding every span is most of what a page costs. A space the store never writes hides a line from the text it is
+     * picked by, but not from a read that decodes every line.
+     */
+    public function test_transactions_and_functions_are_picked_by_text_before_their_lines_are_decoded(): void
+    {
+        $this->store()->writeMany([
+            LogDataFactory::metric(),
+            $this->measured('import', 10.0),
+            $this->measured('export', 10.0, ['type' => MetricData::TYPE_APP_FUNCTION_PROFILED]),
+        ]);
+
+        $count = fn (): array => [
+            $this->store()->overview([])->total,
+            $this->store()->transactions([], 1, 10)['total'],
+            count($this->store()->filterOptions()['types']),
+            count($this->store()->functions([])),
+            count($this->store()->functionStatistics([], minimumCalls: 1)),
+        ];
+
+        $this->assertSame([1, 1, 1, 2, 2], $count());
+
+        $path = $this->directory.'/metrics/2026-12-16.jsonl';
+        file_put_contents($path, str_replace(['"kind":', '"type":"app'], ['"kind": ', '"type": "app'], (string) file_get_contents($path)));
+
+        $this->assertSame([0, 0, 0, 0, 0], $count());
+        $this->assertSame(3, $this->store()->trace(LogDataFactory::metric()->traceId)['total']);
+    }
+
     public function test_a_trace_across_midnight_lists_records_of_one_time_as_they_were_written(): void
     {
         $at = static fn (string $time): MetricData => LogDataFactory::metric(['timestamp' => $time]);

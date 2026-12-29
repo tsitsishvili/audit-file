@@ -28,6 +28,15 @@ final class FunctionAggregate
     public function __construct(private readonly Closure $spans) {}
 
     /**
+     * The text of every function span's line, for the store to pick them by. The quote is left open, because both
+     * FUNCTION_TYPES start with the first: the texts a scan is given must all be in a line, so there can't be one each.
+     */
+    public static function lineText(): string
+    {
+        return '"type":"'.DayFiles::needle(MetricData::TYPE_APP_FUNCTION);
+    }
+
+    /**
      * One window's figures per function for FunctionComparison, largest $sort first, ties in name order: the top $size,
      * or exactly the functions in $include. Without trends each `trend` is empty.
      *
