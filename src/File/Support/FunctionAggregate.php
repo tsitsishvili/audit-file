@@ -15,7 +15,7 @@ use Tsitsishvili\ElasticAudit\Storage\FunctionComparison;
  *
  * @phpstan-import-type FunctionFigures from FunctionComparison
  *
- * @phpstan-type FunctionCalls array{durations: Durations, self_ms: float, exact: bool, slots: array<int, list<float>>}
+ * @phpstan-type FunctionCalls array{durations: Durations, self_ms: float, exact: bool, first_slot: ?int, last_slot: ?int, buckets: array<string, list<float>>}
  */
 final class FunctionAggregate
 {
@@ -46,13 +46,16 @@ final class FunctionAggregate
             ? OverviewBuckets::fromFilters(['interval' => FunctionComparison::trendInterval($filters, $size)] + $filters)
             : null;
 
-        $functions = $this->functions($filters, $include === null ? null : array_flip($include), $withTrends);
+        $functions = $this->functions($filters, $include === null ? null : array_flip($include), $size, $window);
         $ranks     = array_map(static fn (array $function): int|float => self::rank($function, $sort), $functions);
         $listed    = [];
 
         foreach (RecordLog::ranked($ranks, $include === null ? $size : count($ranks)) as $name => $rank) {
             $listed[$name] = $functions[$name];
         }
+
+        // The trends need the memory that the functions left out still hold.
+        unset($functions);
 
         $trends  = $window === null ? [] : self::trends($listed, $window);
         $figures = [];
@@ -76,15 +79,19 @@ final class FunctionAggregate
 
     /**
      * The calls of each function, from one read of the spans. Which functions are listed is known only after it, so
-     * with trends each call's duration is kept by its 15-minute slot as well.
+     * with a trend window every function's durations are kept by the window's bucket as well: never by anything finer,
+     * which would take several times the memory. They are dropped once the trends are certain to pass
+     * FunctionComparison::MAX_TREND_POINTS.
      *
      * @param  array<string, string>  $filters
      * @param  array<array-key, int>|null  $include  the only names to keep, as keys
      * @return array<array-key, FunctionCalls>
      */
-    private function functions(array $filters, ?array $include, bool $withTrends): array
+    private function functions(array $filters, ?array $include, int $size, ?OverviewBuckets $window): array
     {
         $functions = [];
+        // Zero without both a `from` and a `to`, when only the calls tell how long the window is.
+        $buckets = $window?->count() ?? 0;
 
         foreach (($this->spans)($filters) as $entry) {
             $record = $entry->record;
@@ -97,7 +104,26 @@ final class FunctionAggregate
 
             $duration = Durations::read($record['duration_ms'] ?? null);
 
-            $functions[$name] ??= ['durations' => new Durations, 'self_ms' => 0.0, 'exact' => true, 'slots' => []];
+            if (! isset($functions[$name])) {
+                $functions[$name] = [
+                    'durations'  => new Durations,
+                    'self_ms'    => 0.0,
+                    'exact'      => true,
+                    'first_slot' => null,
+                    'last_slot'  => null,
+                    'buckets'    => [],
+                ];
+
+                // At least this many functions will be listed, and calls can only widen the window.
+                if ($window !== null && min(count($functions), $size) * $buckets > FunctionComparison::MAX_TREND_POINTS) {
+                    $window = null;
+
+                    foreach (array_keys($functions) as $key) {
+                        $functions[$key]['buckets'] = [];
+                    }
+                }
+            }
+
             $functions[$name]['durations']->add($duration);
             $functions[$name]['self_ms'] += Durations::read($record['code']['self_ms'] ?? null);
 
@@ -106,8 +132,14 @@ final class FunctionAggregate
                 $functions[$name]['exact'] = false;
             }
 
-            if ($withTrends) {
-                $functions[$name]['slots'][OverviewBuckets::slotOf((int) strtotime($entry->time))][] = $duration;
+            if ($window !== null) {
+                $slot = OverviewBuckets::slotOf((int) strtotime($entry->time));
+
+                $functions[$name]['first_slot'] = min($functions[$name]['first_slot'] ?? $slot, $slot);
+                $functions[$name]['last_slot']  = max($functions[$name]['last_slot'] ?? $slot, $slot);
+
+                // Not bucketOf(): only the listed functions widen the window, and they are not known yet.
+                $functions[$name]['buckets'][$window->startOf($slot)][] = $duration;
             }
         }
 
@@ -142,11 +174,11 @@ final class FunctionAggregate
      */
     private static function trends(array $functions, OverviewBuckets $window): array
     {
-        // The first and last calls widen the window to all it will cover, so its length is known before any bucket is made.
-        foreach ($functions as ['slots' => $slots]) {
-            if ($slots !== []) {
-                $window->bucketOf(min(array_keys($slots)));
-                $window->bucketOf(max(array_keys($slots)));
+        // The first and last calls widen the window to all it will cover, so its length is known before any point is made.
+        foreach ($functions as ['first_slot' => $firstSlot, 'last_slot' => $lastSlot]) {
+            if ($firstSlot !== null && $lastSlot !== null) {
+                $window->bucketOf($firstSlot);
+                $window->bucketOf($lastSlot);
             }
         }
 
@@ -157,24 +189,25 @@ final class FunctionAggregate
         $starts = array_keys($window->fill([], null));
         $trends = [];
 
-        foreach ($functions as $name => ['slots' => $slots]) {
-            $buckets = [];
-
-            foreach ($slots as $slot => $durations) {
-                $bucket = $buckets[$window->bucketOf($slot)] ??= new Durations;
-
-                foreach ($durations as $duration) {
-                    $bucket->add($duration);
-                }
-            }
-
-            $trends[$name] = array_map(static fn (string $start): array => [
-                'at'     => $start,
-                'p75_ms' => ($buckets[$start] ?? null)?->percentile(75),
-                'count'  => ($buckets[$start] ?? null)?->count() ?? 0,
-            ], $starts);
+        foreach ($functions as $name => ['buckets' => $buckets]) {
+            $trends[$name] = array_map(static fn (string $start): array => self::point($start, $buckets[$start] ?? []), $starts);
         }
 
         return $trends;
+    }
+
+    /**
+     * @param  list<float>  $calls  the durations of the bucket's calls
+     * @return array{at: string, p75_ms: ?float, count: int}
+     */
+    private static function point(string $start, array $calls): array
+    {
+        $durations = new Durations;
+
+        foreach ($calls as $duration) {
+            $durations->add($duration);
+        }
+
+        return ['at' => $start, 'p75_ms' => $durations->percentile(75), 'count' => $durations->count()];
     }
 }

@@ -199,6 +199,17 @@ class OverviewBucketsTest extends TestCase
         $this->assertSame(['1973-06-01T00:00:00.000+00:00' => 1], $buckets->fill([$start => 1], 0));
     }
 
+    public function test_the_start_of_a_slots_bucket_is_told_without_widening_the_window(): void
+    {
+        $slot    = CarbonImmutable::parse('2026-12-16T10:15:00Z')->getTimestamp();
+        $buckets = OverviewBuckets::fromFilters(['timezone' => 'Asia/Tbilisi', 'interval' => '1h']);
+
+        $this->assertSame('2026-12-16T14:00:00.000+04:00', $buckets->startOf($slot));
+        $this->assertSame(0, $buckets->count());
+        $this->assertSame($buckets->startOf($slot), $buckets->bucketOf($slot));
+        $this->assertSame(1, $buckets->count());
+    }
+
     public function test_buckets_are_counted_as_the_window_becomes_known(): void
     {
         $slot = static fn (string $time): int => CarbonImmutable::parse($time)->getTimestamp();

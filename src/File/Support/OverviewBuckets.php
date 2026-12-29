@@ -114,15 +114,23 @@ final class OverviewBuckets
 
     /**
      * The start of the bucket that holds a slot with rows. The window then covers that bucket.
-     *
-     * Only the first slot of each local hour or day is looked up in TimeBuckets; the rest reuse its answer, whatever
-     * order the slots come in.
      */
     public function bucketOf(int $slot): string
     {
         $this->firstSlot = $this->firstSlot === null ? $slot : min($this->firstSlot, $slot);
         $this->lastSlot  = $this->lastSlot === null ? $slot : max($this->lastSlot, $slot);
 
+        return $this->startOf($slot);
+    }
+
+    /**
+     * The start of the bucket that holds a slot, as bucketOf() names it, without widening the window to it.
+     *
+     * Only the first slot of each local hour or day is looked up in TimeBuckets; the rest reuse its answer, whatever
+     * order the slots come in.
+     */
+    public function startOf(int $slot): string
+    {
         $offset = $this->zone->getOffset(new DateTimeImmutable('@'.$slot));
 
         if ($this->interval === '1d') {

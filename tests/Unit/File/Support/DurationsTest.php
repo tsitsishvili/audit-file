@@ -49,6 +49,14 @@ class DurationsTest extends TestCase
         $this->assertSame(20.0, $durations->max());
     }
 
+    public function test_a_value_of_a_record_is_its_finite_number_or_zero(): void
+    {
+        $this->assertSame(
+            [12.5, 12.5, 3.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            array_map(Durations::read(...), [12.5, '12.5', 3, '-1', null, '', 'fast', 'INF', 'NAN', INF, NAN, '1e999']),
+        );
+    }
+
     public function test_no_values_have_no_figures(): void
     {
         $durations = new Durations;

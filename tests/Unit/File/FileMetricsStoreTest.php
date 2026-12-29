@@ -120,6 +120,17 @@ class FileMetricsStoreTest extends MetricsStoreContractTest
         $this->assertCount(1, $this->store()->transactions(['min_duration' => '1'], 1, 10)['hits']);
     }
 
+    public function test_own_time_stored_as_a_numeric_string_counts(): void
+    {
+        $this->store()->writeMany([
+            $this->measured('import', 20.0, ['code' => ['self_ms' => '12.5']]),
+            $this->measured('import', 20.0, ['code' => ['self_ms' => 2.5]]),
+            $this->measured('import', 20.0, ['code' => ['self_ms' => 'unknown']]),
+        ]);
+
+        $this->assertSame(15.0, $this->store()->functionStatistics([])[0]['self_ms']);
+    }
+
     #[Group('overview')]
     public function test_overview_percentiles_take_the_nearest_rank_in_the_window_and_in_each_bucket(): void
     {

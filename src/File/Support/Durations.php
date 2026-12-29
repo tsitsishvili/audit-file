@@ -19,12 +19,12 @@ final class Durations
     private ?float $max = null;
 
     /**
-     * A number read from a record. INF and NAN, which DayFiles writes as their names, count as zero, and so does a
-     * number that is missing.
+     * A number read from a record, or zero for a value that is no finite number, as the database driver counts them. A
+     * numeric string is its number. INF and NAN are zero: DayFiles writes them as their names.
      */
     public static function read(mixed $value): float
     {
-        return is_int($value) || is_float($value) ? (float) $value : 0.0;
+        return is_numeric($value) && is_finite((float) $value) ? (float) $value : 0.0;
     }
 
     public function add(float $milliseconds): void
