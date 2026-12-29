@@ -199,6 +199,34 @@ class OverviewBucketsTest extends TestCase
         $this->assertSame(['1973-06-01T00:00:00.000+00:00' => 1], $buckets->fill([$start => 1], 0));
     }
 
+    public function test_buckets_are_counted_as_the_window_becomes_known(): void
+    {
+        $slot = static fn (string $time): int => CarbonImmutable::parse($time)->getTimestamp();
+
+        foreach (['1h' => [0, 1, 73], '1d' => [0, 1, 4]] as $interval => $expected) {
+            // The clocks go back in Berlin on 2026-10-25, which makes that day 25 hours long.
+            $open   = OverviewBuckets::fromFilters(['timezone' => 'Europe/Berlin', 'interval' => $interval]);
+            $counts = [$open->count()];
+            $totals = [];
+
+            foreach (['2026-10-24T10:00:00Z', '2026-10-27T10:00:00Z'] as $time) {
+                $totals[$open->bucketOf($slot($time))] = 1;
+                $counts[]                              = $open->count();
+            }
+
+            $this->assertSame($expected, $counts);
+            $this->assertCount($open->count(), $open->fill($totals, 0));
+        }
+
+        $bounded = OverviewBuckets::fromFilters(['from' => '2026-10-24', 'to' => '2026-10-27', 'timezone' => 'Europe/Berlin', 'interval' => '1d']);
+
+        $this->assertSame(4, $bounded->count());
+
+        // A row outside the window's days widens it.
+        $bounded->bucketOf($slot('2026-10-28T10:00:00Z'));
+        $this->assertSame(5, $bounded->count());
+    }
+
     public function test_totals_for_a_bucket_outside_the_window_are_refused(): void
     {
         $buckets = OverviewBuckets::fromFilters(['timezone' => 'UTC']);

@@ -135,6 +135,19 @@ final class OverviewBuckets
     }
 
     /**
+     * How many buckets fill() would list for the window as far as it is known, from the filters and the slots passed to
+     * bucketOf() so far, without listing them.
+     *
+     * @phpstan-impure bucketOf() widens the window between calls
+     */
+    public function count(): int
+    {
+        $ends = $this->ends();
+
+        return $ends === null ? 0 : TimeBuckets::countBetween($ends[0], $ends[1], $this->interval, $this->timezone);
+    }
+
+    /**
      * Every bucket of the window in order, each with its totals, or $empty for a bucket without rows.
      *
      * @template T
@@ -149,18 +162,13 @@ final class OverviewBuckets
      */
     public function fill(array $totals, mixed $empty): array
     {
-        $times   = $this->firstSlot === null || $this->lastSlot === null ? [] : [$this->firstSlot, $this->lastSlot];
+        $ends    = $this->ends();
         $buckets = [];
 
-        if ($this->from !== null && $this->to !== null) {
-            array_push($times, $this->from->getTimestamp(), $this->to->getTimestamp());
-        }
+        if ($ends !== null) {
+            [$first, $last] = $ends;
 
-        if ($times !== []) {
-            $this->ensureQuarterHourOffsets(min($times), max($times));
-
-            $first = CarbonImmutable::createFromTimestampUTC(min($times));
-            $last  = CarbonImmutable::createFromTimestampUTC(max($times));
+            $this->ensureQuarterHourOffsets($first->getTimestamp(), $last->getTimestamp());
 
             foreach (TimeBuckets::range($first, $last, $this->interval, $this->timezone) as $start) {
                 $buckets[$start] = $totals[$start] ?? $empty;
@@ -177,6 +185,25 @@ final class OverviewBuckets
         }
 
         return $buckets;
+    }
+
+    /**
+     * The first and last time the window covers: the from–to window when both are set, widened to the slots with rows.
+     * Null while neither is known.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}|null
+     */
+    private function ends(): ?array
+    {
+        $times = $this->firstSlot === null || $this->lastSlot === null ? [] : [$this->firstSlot, $this->lastSlot];
+
+        if ($this->from !== null && $this->to !== null) {
+            array_push($times, $this->from->getTimestamp(), $this->to->getTimestamp());
+        }
+
+        return $times === []
+            ? null
+            : [CarbonImmutable::createFromTimestampUTC(min($times)), CarbonImmutable::createFromTimestampUTC(max($times))];
     }
 
     /**
