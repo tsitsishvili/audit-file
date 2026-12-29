@@ -14,9 +14,11 @@ There is nothing to migrate, but performance data can move to the files on updat
 
 - Performance data can be stored in log files: transactions and spans in `metrics/`, PHP profiles in `profiles/`, under
   `audit_file.path`, one JSON Lines file per UTC day, with the modes and pruning of the log directories. It suits small
-  applications and development. Schedule `elastic-audit:metrics:prune` and `elastic-audit:profiles:prune`.
-- `php artisan elastic-audit:install` creates both directories when performance data goes to the files, and
-  `php artisan elastic-audit:health` checks them.
+  applications and development, up to about 100,000 records a day: the README has
+  [figures](README.md#how-much-files-can-take). Schedule `elastic-audit:metrics:prune` and
+  `elastic-audit:profiles:prune`.
+- `php artisan elastic-audit:install` creates `metrics/` when performance monitoring is set up on the files, and
+  `profiles/` when PHP profiles are too. `php artisan elastic-audit:health` checks the directories in use.
 
 ### Changed
 
@@ -24,9 +26,13 @@ There is nothing to migrate, but performance data can move to the files on updat
 - With the Elasticsearch driver installed for performance data and `ACTIVITY_LOGS_DRIVER=file`, performance data moves
   to the files on updating, unless `ELASTIC_AUDIT_METRICS_DRIVER` is set or the published
   `config/elastic_audit_metrics.php` has `elasticsearch` as the default of its `driver` key (a copy without that key,
-  or without a default, does not count). To keep it in Elasticsearch, set
-  `ELASTIC_AUDIT_METRICS_DRIVER=elasticsearch` before updating. An application with only its HTTP logs in files does
-  not move.
+  or without a default, does not count). What decides is the first of the activity logs' storage and the HTTP logs'
+  storage that can hold performance data, so with only the HTTP logs in files it moves too when the activity logs are in
+  a database whose driver is older than 1.4, and moves again when that driver is updated. To keep it in Elasticsearch,
+  set `ELASTIC_AUDIT_METRICS_DRIVER=elasticsearch` before updating either driver.
+- An application that already had `ELASTIC_AUDIT_METRICS_ENABLED=true` but no store for its driver, so performance
+  monitoring was off, starts capturing to the files on updating when they are its default; to prevent it, set the
+  variable to `false` or name another driver in `ELASTIC_AUDIT_METRICS_DRIVER`.
 
 ## [1.2.0] - 2026-12-24
 

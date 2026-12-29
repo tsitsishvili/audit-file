@@ -12,10 +12,11 @@ and no Elasticsearch. It requires
 
 Use it for a small application on one server, or when another tool collects the files. The dashboard and the MCP tools
 work, but every read scans the files of the days it covers, so it slows down as they grow. For more than a few thousand
-records a day, or more than one server, use the
+HTTP and activity log records a day, or more than one server, use the
 [database](https://github.com/tsitsishvili/audit-database#readme) or
-[Elasticsearch](https://github.com/tsitsishvili/elastic-audit#readme) driver. For performance monitoring, files suit
-small applications and development; see [Performance data](#performance-data).
+[Elasticsearch](https://github.com/tsitsishvili/elastic-audit#readme) driver. Performance monitoring writes far more
+records than the logs do, and files hold them for small applications and development, up to about 100,000 a day; see
+[Performance data](#performance-data) for the figures.
 
 ## Packages
 
@@ -51,7 +52,10 @@ alone, the installer can also fetch this package. To do it by hand instead:
     ```
 
     For performance monitoring, also set `ELASTIC_AUDIT_METRICS_ENABLED=true`; see
-    [Performance data](#performance-data) for where its data goes.
+    [Performance data](#performance-data) for where its data goes and how much of it files can take. If your published
+    `config/elastic_audit_metrics.php` has `elasticsearch` as the default of its `driver` line, as copies from before
+    audit-core 1.5 do, also set `ELASTIC_AUDIT_METRICS_DRIVER=file` or remove that default; otherwise nothing is stored
+    in files.
 
 2. Schedule pruning daily. Nothing else deletes expired records:
 
@@ -104,21 +108,67 @@ Transactions and spans go to `metrics/` and PHP profiles to `profiles/`, under `
 per UTC day, with the modes and pruning of the log directories. The
 [Metrics Guide](https://github.com/tsitsishvili/audit-core/blob/main/METRICS.md) covers enabling and capture.
 
-No driver setting is needed when this is the storage the logs use. `ELASTIC_AUDIT_METRICS_DRIVER=file` forces it. The
-guide gives the [order of the default](https://github.com/tsitsishvili/audit-core/blob/main/METRICS.md#the-default):
-with the Elasticsearch driver also installed, for example, an unset `ACTIVITY_LOGS_DRIVER` keeps performance data in
+No driver setting is needed when this is the storage the logs use, with one exception. Before audit-core 1.5,
+`php artisan vendor:publish --tag=elastic-audit` published a `config/elastic_audit_metrics.php` with this line:
+
+```php
+'driver' => env('ELASTIC_AUDIT_METRICS_DRIVER', 'elasticsearch'),
+```
+
+If yours has that default, set `ELASTIC_AUDIT_METRICS_DRIVER=file` or remove the default from the line. Until you do,
+performance data is meant for Elasticsearch, and without the Elasticsearch driver nothing is captured
+(`elastic-audit:health` reports it).
+
+`ELASTIC_AUDIT_METRICS_DRIVER=file` always selects the files. The guide gives the
+[order of the default](https://github.com/tsitsishvili/audit-core/blob/main/METRICS.md#the-default): with the
+Elasticsearch driver also installed, for example, an unset `ACTIVITY_LOGS_DRIVER` keeps performance data in
 Elasticsearch.
 
-Files suit small applications and development, within these limits:
+### How much files can take
 
-- The overview, transactions and functions pages read all the records in their time window, and the functions page
-  also reads the window before it. To compute exact percentiles the store keeps the duration of every transaction or
-  function call in the window in memory, so both time and memory grow with the amount of data in the window.
-- Every query, cache call and outgoing request of a sampled transaction is a record. Control the volume with the
-  sampling rates, the minimum durations and the retention settings.
+Files suit small applications and development. Every sample rate for transactions and spans defaults to 1.0 with no
+minimum duration, so every query, cache call and outgoing request of every request is a record: 5,000 requests a day
+with a dozen spans each make about 65,000 records a day.
+
+A page reads every record of the days in its window, so its time grows with them:
+
+| Records in the day files read | 10 thousand | 100 thousand | 1 million |
+|---|---|---|---|
+| Overview page | 0.06 s | 0.6 s | 5.8 s |
+| Functions page | 0.08 s | 0.8 s | 5.8 s |
+| Transactions page | 0.06 s | 0.5 s | 4.7 s |
+| Trace page | 0.02 s | 0.2 s | 1.3 s |
+| Most memory a page added | 1 MB | 10 MB | 42 MB |
+
+These are the store's reads for each page, without rendering, measured on one laptop with an SSD (Apple M1 Pro,
+PHP 8.4 on the command line, no Xdebug). The records were generated: about 820 bytes a line, one transaction and one
+function call in every 13, spread over 2 days for the first two columns and 10 for the last. The functions page's
+records are those of both windows it compares. A slower server takes longer.
+
+- **Time range.** At 65,000 records a day the 24-hour range is comfortable, 7 days (about half a million records) is
+  slow, and 30 days (about 2 million) or 90 can pass PHP's time limit. The functions page also reads
+  the window before the chosen one, and reads a window a second time when a function is listed in only one of the two.
+- **Transactions.** The list has no time window unless From and To are set, so by default it reads every day that is
+  still kept. Its filter lists read the latest 7 day files.
+- **Memory.** Reading a day file keeps a small entry for every line in it, whatever the filters, so one very large day
+  file is the first thing to break. With PHP's default limit of 128 MB, a file of 500 thousand lines could still be
+  read and one of 600 thousand could not: every page that reads that day, and the prune command, run out of memory. The
+  durations behind the exact percentiles, and an entry for each listed transaction, come on top.
+- **What it looks like.** A page that runs out of time or memory is an error page from PHP or the web server (a 500 or a
+  gateway timeout), not a message on the dashboard.
+
+So before you choose files for performance data, lower the sample rates or set `min_duration_ms` for the busy kinds of
+record (for example `ELASTIC_AUDIT_METRICS_HTTP_SAMPLE_RATE=0.1` or `ELASTIC_AUDIT_METRICS_QUERIES_MIN_DURATION_MS=10`),
+keep `ELASTIC_AUDIT_METRICS_RETENTION_DAYS` short (the default is 30), and treat about 100,000 records a day as the
+ceiling. Past that, use the [database driver](https://github.com/tsitsishvili/audit-database#readme).
+
+Also:
+
 - Schedule `elastic-audit:metrics:prune` and `elastic-audit:profiles:prune` daily. Nothing else deletes expired
   records.
 - With more than one server, each sees only its own files.
+
+### Differences in the figures
 
 Performance figures differ from the Elasticsearch driver's in these ways, on top of the
 [differences that apply to logs](https://github.com/tsitsishvili/audit-core/blob/main/AUDIT_LOGS.md#differences-from-the-other-drivers)
@@ -138,8 +188,10 @@ Performance figures differ from the Elasticsearch driver's in these ways, on top
 - A search or overview reads every file in its date range; without a range it reads them all. The filter dropdowns
   list values from the latest 7 days that have a file. A value older than that can still be filtered by typing it in
   the URL or through the MCP tools.
-- Sorting keeps one small entry per matching record in memory, so a search across a very large history can run out of
-  memory. Narrow the date range.
+- Reading a day file keeps one small entry per line of it in memory, whatever the filters, and sorting keeps one per
+  matching record of the whole search. A very large day file, or a search across a very large history, can run out of
+  memory. A narrower date range helps with the history, but not with a day file that is too large;
+  [How much files can take](#how-much-files-can-take) has figures.
 
 ## Configuration
 
@@ -160,6 +212,16 @@ Publish the config with `php artisan vendor:publish --tag=audit-file-config`.
 `profiles/`. There is nothing to migrate: `php artisan elastic-audit:install` creates them when you set up performance
 monitoring and PHP profiles on files, and otherwise the first write does.
 
+**To store performance data in the files,** no driver setting is needed when the logs are there, unless your published
+`config/elastic_audit_metrics.php` has `elasticsearch` as the default of its `driver` line, as copies from before
+audit-core 1.5 do. Then set `ELASTIC_AUDIT_METRICS_DRIVER=file` or remove that default. Read
+[How much files can take](#how-much-files-can-take) first.
+
+**Performance monitoring already enabled, but with no storage?** An application with
+`ELASTIC_AUDIT_METRICS_ENABLED=true` and no store for its driver captured nothing until now. If its performance data
+goes to the files by default, it starts capturing when you update. To prevent that, set
+`ELASTIC_AUDIT_METRICS_ENABLED=false` or name another driver in `ELASTIC_AUDIT_METRICS_DRIVER`.
+
 **Performance data in Elasticsearch, activity logs in files?** If the Elasticsearch driver is installed for your
 performance data and `ACTIVITY_LOGS_DRIVER` is `file`, that data moves to the files when you update to this version,
 unless `ELASTIC_AUDIT_METRICS_DRIVER` is set or your published `config/elastic_audit_metrics.php` has `elasticsearch`
@@ -170,8 +232,12 @@ as the default of its `driver` key. To check, open the file and look for this li
 ```
 
 A copy without a `driver` key, or with no default on that line, does not keep the data in Elasticsearch. To keep it
-there, set `ELASTIC_AUDIT_METRICS_DRIVER=elasticsearch` before updating. An application with only its HTTP logs in files
-does not move.
+there, set `ELASTIC_AUDIT_METRICS_DRIVER=elasticsearch` before updating this driver or the database driver.
+
+What decides is the first of the activity logs' storage and the HTTP logs' storage that can hold performance data. With
+only the HTTP logs in files, the data stays in Elasticsearch while the activity logs are there too. It moves to the
+files when the activity logs are in a database whose driver is too old to hold performance data (audit-database before
+1.4), and moves again, to the database, when that driver is updated.
 
 ## Documentation
 
