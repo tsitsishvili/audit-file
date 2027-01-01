@@ -8,10 +8,12 @@ return [
     | Directory
     |--------------------------------------------------------------------------
     |
-    | Where the log files go, one per UTC day: http/2026-12-16.jsonl and
-    | activity/2026-12-16.jsonl. Use an absolute path on a local disk that the
-    | queue workers can write to and the dashboard can read, and keep it out of
-    | the public directory. With more than one server, each sees only its own.
+    | Where the files go, one per UTC day: http/2026-12-16.jsonl,
+    | activity/2026-12-16.jsonl and, with performance monitoring,
+    | metrics/2026-12-16.jsonl and profiles/2026-12-16.jsonl. Use an absolute
+    | path on a local disk that the queue workers can write to and the
+    | dashboard can read, and keep it out of the public directory. With more
+    | than one server, each sees only its own.
     |
     */
     'path' => env('AUDIT_FILE_PATH') ?: storage_path('logs/audit'),

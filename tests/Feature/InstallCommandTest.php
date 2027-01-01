@@ -7,6 +7,7 @@ namespace Tsitsishvili\ElasticAudit\Tests\Feature;
 use Dotenv\Dotenv;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Env;
+use Tsitsishvili\ElasticAudit\Console\Install\ComposerRequire;
 use Tsitsishvili\ElasticAudit\Contracts\Storage\ActivityLogStore;
 use Tsitsishvili\ElasticAudit\Testing\LogDataFactory;
 use Tsitsishvili\ElasticAudit\Tests\TestCase;
@@ -49,6 +50,31 @@ class InstallCommandTest extends TestCase
 
         $this->assertDirectoryExists($this->directory.'/logs/activity');
         $this->assertDirectoryDoesNotExist($this->directory.'/logs/http');
+    }
+
+    public function test_the_performance_flags_use_the_files_without_fetching_anything(): void
+    {
+        $this->skipWithoutEnvWriter();
+        config(['audit_file.permissions.directory' => 0750]);
+
+        $this->artisan('elastic-audit:install', ['--metrics' => true, '--profiles' => true, '--no-interaction' => true])
+            ->assertSuccessful();
+
+        $env = Dotenv::parse((string) file_get_contents($this->directory.'/.env'));
+        $this->assertSame('file', $env['ELASTIC_AUDIT_METRICS_DRIVER']);
+        $this->assertSame([], $this->app->make(ComposerRequire::class)->runs);
+
+        foreach (['metrics', 'profiles'] as $directory) {
+            $this->assertDirectoryExists($this->directory.'/logs/'.$directory);
+
+            // Windows reports the same mode for every directory.
+            if (PHP_OS_FAMILY !== 'Windows') {
+                $this->assertSame(0750, fileperms($this->directory.'/logs/'.$directory) & 0777);
+            }
+        }
+
+        $this->assertDirectoryDoesNotExist($this->directory.'/logs/http');
+        $this->assertDirectoryDoesNotExist($this->directory.'/logs/activity');
     }
 
     public function test_a_directory_that_cannot_be_made_exits_with_one(): void

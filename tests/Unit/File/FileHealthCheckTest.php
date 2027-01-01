@@ -64,7 +64,77 @@ class FileHealthCheckTest extends TestCase
         config(['http_logs.driver' => 'database', 'activity_logs.enabled' => false]);
 
         $this->assertSame([], $this->checks());
-        $this->assertCount(2, $this->checks(all: true));
+        // The activity logs, and the metrics and profiles that follow them to the files.
+        $this->assertCount(6, $this->checks(all: true));
+    }
+
+    public function test_it_checks_the_performance_directories(): void
+    {
+        $this->usePerformanceMonitoring();
+
+        $this->assertSame([
+            ['ok', "Metrics directory [{$this->directory}/metrics] will be created by the first write."],
+            ['info', 'Metrics use the file driver: schedule elastic-audit:metrics:prune daily, because nothing else deletes expired records.'],
+            ['ok', "Profiles directory [{$this->directory}/profiles] will be created by the first write."],
+            ['info', 'Profiles use the file driver: schedule elastic-audit:profiles:prune daily, because nothing else deletes expired records.'],
+        ], $this->checks());
+        $this->assertDirectoryDoesNotExist($this->directory);
+    }
+
+    public function test_the_performance_directories_are_checked_as_the_log_directories_are(): void
+    {
+        $this->usePerformanceMonitoring();
+        mkdir($this->directory.'/metrics', 0700, true);
+        chmod($this->directory.'/metrics', 0755);
+        touch($this->directory.'/profiles');
+
+        $checks = $this->checks();
+
+        $this->assertContains(
+            ['error', "Metrics directory [{$this->directory}/metrics] has mode 0755, more open than audit_file.permissions.directory (0700). Run chmod 700 on it, or change the config."],
+            $checks,
+        );
+        $this->assertContains(['error', "Profiles directory [{$this->directory}/profiles] is not a writable directory."], $checks);
+    }
+
+    public function test_it_reports_nothing_about_performance_directories_on_the_elasticsearch_driver(): void
+    {
+        $this->usePerformanceMonitoring();
+        config(['elastic_audit_metrics.driver' => 'elasticsearch']);
+
+        $this->assertSame([], $this->checks());
+        $this->assertSame([], $this->checks(all: true));
+    }
+
+    public function test_it_checks_the_profiles_directory_only_with_profiles_enabled_or_all(): void
+    {
+        $this->usePerformanceMonitoring();
+        config(['elastic_audit_metrics.profiles.enabled' => false]);
+        $profiles = ['ok', "Profiles directory [{$this->directory}/profiles] will be created by the first write."];
+
+        $this->assertNotContains($profiles, $this->checks());
+        $this->assertContains($profiles, $this->checks(all: true));
+    }
+
+    public function test_it_skips_the_performance_directories_while_performance_monitoring_is_disabled_unless_all(): void
+    {
+        $this->usePerformanceMonitoring();
+        config(['elastic_audit_metrics.enabled' => false]);
+
+        $this->assertSame([], $this->checks());
+        $this->assertCount(4, $this->checks(all: true));
+    }
+
+    /** Performance monitoring on the files, with both logs elsewhere. */
+    private function usePerformanceMonitoring(): void
+    {
+        config([
+            'http_logs.driver'                       => 'database',
+            'activity_logs.driver'                   => 'database',
+            'elastic_audit_metrics.enabled'          => true,
+            'elastic_audit_metrics.driver'           => 'file',
+            'elastic_audit_metrics.profiles.enabled' => true,
+        ]);
     }
 
     /** @return list<array{string, string}> */

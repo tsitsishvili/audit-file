@@ -90,6 +90,17 @@ final class TimeBuckets
         self::refuseOverLimit(self::start($from->getTimestamp(), $interval, $zone), self::start($to->getTimestamp(), $interval, $zone), $interval, $zone);
     }
 
+    /**
+     * How many buckets range() lists for a window, worked out from its two ends alone. Around a change of the clocks by
+     * less than an hour, the count of hourly buckets can be one too high.
+     */
+    public static function countBetween(CarbonImmutable $from, CarbonImmutable $to, string $interval, string $timezone): int
+    {
+        $zone = new DateTimeZone($timezone);
+
+        return self::count(self::start($from->getTimestamp(), $interval, $zone), self::start($to->getTimestamp(), $interval, $zone), $interval, $zone);
+    }
+
     private static function refuseOverLimit(int $first, int $last, string $interval, DateTimeZone $zone): void
     {
         if (self::count($first, $last, $interval, $zone) > self::MAX_BUCKETS) {

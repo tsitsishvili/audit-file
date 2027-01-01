@@ -1,6 +1,6 @@
 {
     "name": "tsitsishvili/audit-file",
-    "description": "The file storage driver for Elastic Audit: HTTP and activity audit logs in daily JSON Lines files.",
+    "description": "The file storage driver for Elastic Audit: HTTP and activity audit logs and performance data in daily JSON Lines files.",
     "type": "library",
     "keywords": [
         "laravel",
@@ -21,7 +21,7 @@
     ],
     "require": {
         "php": "^8.2",
-        "tsitsishvili/audit-core": "^1.4"
+        "tsitsishvili/audit-core": "^1.5"
     },
     "require-dev": {
         "larastan/larastan": "^3.10",

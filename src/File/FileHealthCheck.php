@@ -18,9 +18,14 @@ final class FileHealthCheck implements HealthCheck
 
     public function run(HealthReport $report, bool $all): void
     {
+        $performance = (bool) config('elastic_audit_metrics.enabled', false);
+        $profiles    = $performance && (bool) config('elastic_audit_metrics.profiles.enabled', true);
+
         $subsystems = [
             [AuditStores::HTTP, 'HTTP logs', 'http-logs:prune', (bool) config('http_logs.enabled', false)],
             [AuditStores::ACTIVITY, 'Activity logs', 'activity-logs:prune', (bool) config('activity_logs.enabled', true)],
+            [AuditStores::METRICS, 'Metrics', 'elastic-audit:metrics:prune', $performance],
+            [AuditStores::PROFILES, 'Profiles', 'elastic-audit:profiles:prune', $profiles],
         ];
 
         foreach ($subsystems as [$subsystem, $label, $pruneCommand, $enabled]) {

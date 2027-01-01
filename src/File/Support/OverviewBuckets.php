@@ -114,15 +114,23 @@ final class OverviewBuckets
 
     /**
      * The start of the bucket that holds a slot with rows. The window then covers that bucket.
-     *
-     * Only the first slot of each local hour or day is looked up in TimeBuckets; the rest reuse its answer, whatever
-     * order the slots come in.
      */
     public function bucketOf(int $slot): string
     {
         $this->firstSlot = $this->firstSlot === null ? $slot : min($this->firstSlot, $slot);
         $this->lastSlot  = $this->lastSlot === null ? $slot : max($this->lastSlot, $slot);
 
+        return $this->startOf($slot);
+    }
+
+    /**
+     * The start of the bucket that holds a slot, as bucketOf() names it, without widening the window to it.
+     *
+     * Only the first slot of each local hour or day is looked up in TimeBuckets; the rest reuse its answer, whatever
+     * order the slots come in.
+     */
+    public function startOf(int $slot): string
+    {
         $offset = $this->zone->getOffset(new DateTimeImmutable('@'.$slot));
 
         if ($this->interval === '1d') {
@@ -132,6 +140,19 @@ final class OverviewBuckets
 
         return $this->hourStarts[$offset][self::floor($slot + $offset, self::HOUR)]
             ??= TimeBuckets::startForTimestamp($slot, $this->interval, $this->zone);
+    }
+
+    /**
+     * How many buckets fill() would list for the window as far as it is known, from the filters and the slots passed to
+     * bucketOf() so far, without listing them.
+     *
+     * @phpstan-impure bucketOf() widens the window between calls
+     */
+    public function count(): int
+    {
+        $ends = $this->ends();
+
+        return $ends === null ? 0 : TimeBuckets::countBetween($ends[0], $ends[1], $this->interval, $this->timezone);
     }
 
     /**
@@ -149,18 +170,13 @@ final class OverviewBuckets
      */
     public function fill(array $totals, mixed $empty): array
     {
-        $times   = $this->firstSlot === null || $this->lastSlot === null ? [] : [$this->firstSlot, $this->lastSlot];
+        $ends    = $this->ends();
         $buckets = [];
 
-        if ($this->from !== null && $this->to !== null) {
-            array_push($times, $this->from->getTimestamp(), $this->to->getTimestamp());
-        }
+        if ($ends !== null) {
+            [$first, $last] = $ends;
 
-        if ($times !== []) {
-            $this->ensureQuarterHourOffsets(min($times), max($times));
-
-            $first = CarbonImmutable::createFromTimestampUTC(min($times));
-            $last  = CarbonImmutable::createFromTimestampUTC(max($times));
+            $this->ensureQuarterHourOffsets($first->getTimestamp(), $last->getTimestamp());
 
             foreach (TimeBuckets::range($first, $last, $this->interval, $this->timezone) as $start) {
                 $buckets[$start] = $totals[$start] ?? $empty;
@@ -177,6 +193,25 @@ final class OverviewBuckets
         }
 
         return $buckets;
+    }
+
+    /**
+     * The first and last time the window covers: the from–to window when both are set, widened to the slots with rows.
+     * Null while neither is known.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}|null
+     */
+    private function ends(): ?array
+    {
+        $times = $this->firstSlot === null || $this->lastSlot === null ? [] : [$this->firstSlot, $this->lastSlot];
+
+        if ($this->from !== null && $this->to !== null) {
+            array_push($times, $this->from->getTimestamp(), $this->to->getTimestamp());
+        }
+
+        return $times === []
+            ? null
+            : [CarbonImmutable::createFromTimestampUTC(min($times)), CarbonImmutable::createFromTimestampUTC(max($times))];
     }
 
     /**

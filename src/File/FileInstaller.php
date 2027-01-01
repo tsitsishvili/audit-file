@@ -10,12 +10,17 @@ use Tsitsishvili\ElasticAudit\Contracts\Storage\StorageInstaller;
 use Tsitsishvili\ElasticAudit\Storage\AuditStores;
 
 /**
- * The file part of elastic-audit:install: makes the log directories of the chosen features, private to the user
+ * The file part of elastic-audit:install: makes the directories of the chosen features, private to the user
  * running it unless `audit_file.permissions` says otherwise.
  */
 final class FileInstaller implements StorageInstaller
 {
-    private const SUBSYSTEMS = ['http' => AuditStores::HTTP, 'activity' => AuditStores::ACTIVITY];
+    private const SUBSYSTEMS = [
+        'http'     => AuditStores::HTTP,
+        'activity' => AuditStores::ACTIVITY,
+        'metrics'  => AuditStores::METRICS,
+        'profiles' => AuditStores::PROFILES,
+    ];
 
     public function setUp(InstallCommand $command, array $features): bool
     {

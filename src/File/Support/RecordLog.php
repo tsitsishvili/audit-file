@@ -10,7 +10,7 @@ use Generator;
 use Illuminate\Support\Arr;
 
 /**
- * What both file stores do with their day files: filtered, sorted and paged reads, lookup by event id, distinct values
+ * What the file stores do with their day files: filtered, sorted and paged reads, lookup by event id, distinct values
  * and pruning. A store names the fields its filters match and its reads may sort by.
  */
 final class RecordLog
@@ -46,9 +46,11 @@ final class RecordLog
      *
      * @param  array<string, mixed>  $filters
      * @param  ?Closure(array<string, mixed>): bool  $where  what a record must pass besides the shared filters
+     * @param  list<string>  $containing  texts every record $where keeps has in its line; lines without all of them are
+     *                                    skipped before the cost of decoding them
      * @return Generator<int, FileRecord>
      */
-    public function matching(array $filters, ?Closure $where = null): Generator
+    public function matching(array $filters, ?Closure $where = null, array $containing = []): Generator
     {
         [$from, $to] = array_map(
             static fn (?CarbonImmutable $bound): ?string => $bound === null ? null : DayFiles::time($bound),
@@ -71,7 +73,7 @@ final class RecordLog
         $entries = $this->files->scan(
             $from === null ? null : substr($from, 0, 10),
             $to === null ? null : substr($to, 0, 10),
-            $needles,
+            [...$needles, ...$containing],
         );
 
         foreach ($entries as $entry) {
@@ -131,17 +133,39 @@ final class RecordLog
             return $order ?: (strcmp($b[1], $a[1]) ?: $b[2] <=> $a[2]);
         });
 
-        $hits = [];
+        $places = array_map(
+            static fn (array $row): array => [$row[3], $row[4], $row[5]],
+            array_slice($rows, ($page - 1) * $perPage, $perPage),
+        );
 
-        foreach (array_slice($rows, ($page - 1) * $perPage, $perPage) as [, , , $day, $offset, $eventId]) {
-            $record = $this->files->read($day, $offset, $eventId);
+        return ['hits' => $this->hits($places), 'total' => count($rows)];
+    }
 
-            if ($record !== null) {
-                $hits[] = self::hit($record);
-            }
+    /**
+     * The oldest $limit records, oldest first and those of one time in the order they were written, and how many there
+     * are in all.
+     *
+     * @param  iterable<FileRecord>  $entries  in the order scan() reads them
+     * @return array{hits: list<array<string, mixed>>, total: int}
+     */
+    public function oldest(iterable $entries, int $limit): array
+    {
+        $rows = [];
+
+        // As in page(), only what the sort needs is kept.
+        foreach ($entries as $entry) {
+            $rows[] = [$entry->time, $entry->day, $entry->offset, (string) $entry->record['event_id']];
         }
 
-        return ['hits' => $hits, 'total' => count($rows)];
+        // usort() keeps the order of equals.
+        usort($rows, static fn (array $a, array $b): int => strcmp($a[0], $b[0]));
+
+        $places = array_map(
+            static fn (array $row): array => [$row[1], $row[2], $row[3]],
+            array_slice($rows, 0, $limit),
+        );
+
+        return ['hits' => $this->hits($places), 'total' => count($rows)];
     }
 
     /**
@@ -163,13 +187,19 @@ final class RecordLog
      * dashboard asks for them on every page, so they don't read the whole history.
      *
      * @param  array<string, array{0: string, 1: int}>  $options  the field and the most values to list, by option name
+     * @param  ?Closure(array<string, mixed>): bool  $where  the records to take values from; every record when null
+     * @param  list<string>  $containing  as in matching()
      * @return array<string, list<string>>
      */
-    public function distinct(array $options): array
+    public function distinct(array $options, ?Closure $where = null, array $containing = []): array
     {
         $values = array_map(static fn (): array => [], $options);
 
-        foreach ($this->files->scan(latestDays: self::OPTION_DAYS) as $entry) {
+        foreach ($this->files->scan(containing: $containing, latestDays: self::OPTION_DAYS) as $entry) {
+            if ($where !== null && ! $where($entry->record)) {
+                continue;
+            }
+
             foreach ($options as $name => [$field]) {
                 $value = Arr::get($entry->record, $field);
 
@@ -195,16 +225,40 @@ final class RecordLog
     }
 
     /**
-     * Counts most first, ties in key order, as the other drivers order them, and at most $limit of them.
+     * Counts, or other figures, largest first, ties in key order, as the other drivers order them, and at most $limit of
+     * them.
      *
-     * @param  array<array-key, int>  $counts
-     * @return array<array-key, int>
+     * @template T of int|float
+     *
+     * @param  array<array-key, T>  $counts
+     * @return array<array-key, T>
      */
     public static function ranked(array $counts, int $limit): array
     {
         uksort($counts, static fn (int|string $a, int|string $b): int => ($counts[$b] <=> $counts[$a]) ?: strcmp((string) $a, (string) $b));
 
         return array_slice($counts, 0, $limit, true);
+    }
+
+    /**
+     * The records at these places, read again. One that prune() has moved or deleted since is left out.
+     *
+     * @param  list<array{string, int, string}>  $places  the day, offset and event id of each
+     * @return list<array<string, mixed>>
+     */
+    private function hits(array $places): array
+    {
+        $hits = [];
+
+        foreach ($places as [$day, $offset, $eventId]) {
+            $record = $this->files->read($day, $offset, $eventId);
+
+            if ($record !== null) {
+                $hits[] = self::hit($record);
+            }
+        }
+
+        return $hits;
     }
 
     /**
