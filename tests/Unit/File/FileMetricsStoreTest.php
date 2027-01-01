@@ -628,6 +628,31 @@ class FileMetricsStoreTest extends MetricsStoreContractTest
         }
     }
 
+    public function test_a_type_nested_in_another_record_does_not_make_it_a_function_call(): void
+    {
+        // A nested array holds the very text the function spans are picked by, so the line is decoded.
+        $query = static fn (string $name): MetricData => LogDataFactory::metric([
+            'kind'       => MetricData::KIND_SPAN,
+            'type'       => MetricData::TYPE_DB_QUERY,
+            'name'       => $name,
+            'durationMs' => 500.0,
+            'db'         => ['type' => MetricData::TYPE_APP_FUNCTION],
+        ]);
+
+        $this->store()->writeMany([$this->measured('import', 10.0), $query('import'), $query('select')]);
+
+        [, $nestedLine] = file($this->directory.'/metrics/2026-12-16.jsonl');
+
+        $this->assertStringContainsString('"type":"app.function', $nestedLine);
+
+        foreach ([$this->store()->functions([]), $this->store()->functionStatistics([], minimumCalls: 1)] as $rows) {
+            $this->assertSame(
+                [['import', 1, 10.0]],
+                array_map(static fn (array $row): array => [$row['key'], $row['count'], $row['total_ms']], $rows),
+            );
+        }
+    }
+
     protected function getEnvironmentSetUp($app): void
     {
         parent::getEnvironmentSetUp($app);
