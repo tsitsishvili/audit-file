@@ -146,14 +146,17 @@ function call in every 13, spread over 2 days for the first two columns and 10 f
 records are those of both windows it compares. A slower server takes longer.
 
 - **Time range.** At 65,000 records a day the 24-hour range is comfortable, 7 days (about half a million records) is
-  slow, and 30 days (about 2 million) or 90 can pass PHP's time limit. The functions page also reads
-  the window before the chosen one, and reads a window a second time when a function is listed in only one of the two.
+  slow, and 30 days (about 2 million) or 90 can pass PHP's time limit. These ranges are read off the table above, not
+  measured separately. The functions page also reads the window before the chosen one, and reads a window a second time
+  when a function is listed in only one of the two.
 - **Transactions.** The list has no time window unless From and To are set, so by default it reads every day that is
   still kept. Its filter lists read the latest 7 day files.
 - **Memory.** Reading a day file keeps a small entry for every line in it, whatever the filters, so one very large day
   file is the first thing to break. With PHP's default limit of 128 MB, a file of 500 thousand lines could still be
-  read and one of 600 thousand could not: every page that reads that day, and the prune command, run out of memory. The
-  durations behind the exact percentiles, and an entry for each listed transaction, come on top.
+  read and one of 600 thousand could not: every page that reads that day, and the prune command, run out of memory.
+  Both limits were found in a bare PHP script; a Laravel request has less room, because the framework and the
+  application use part of the limit first. The durations behind the exact percentiles, and an entry for each listed
+  transaction, come on top.
 - **What it looks like.** A page that runs out of time or memory is an error page from PHP or the web server (a 500 or a
   gateway timeout), not a message on the dashboard.
 
