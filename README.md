@@ -146,9 +146,9 @@ function call in every 13, spread over 2 days for the first two columns and 10 f
 records are those of both windows it compares. A slower server takes longer.
 
 - **Time range.** At 65,000 records a day the 24-hour range is comfortable, 7 days (about half a million records) is
-  slow, and 30 days (about 2 million) or 90 can pass PHP's time limit. These ranges are read off the table above, not
-  measured separately. The functions page also reads the window before the chosen one, and reads a window a second time
-  when a function is listed in only one of the two.
+  slow, and 30 days (about 2 million) or 90 can pass PHP's time limit. These ranges are worked out from the table above
+  (records a day times days), not measured. The functions page also reads the window before the chosen one, and reads a
+  window a second time when a function is listed in only one of the two.
 - **Transactions.** The list has no time window unless From and To are set, so by default it reads every day that is
   still kept. Its filter lists read the latest 7 day files.
 - **Memory.** Reading a day file keeps a small entry for every line in it, whatever the filters, so one very large day
